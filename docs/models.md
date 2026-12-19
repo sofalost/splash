@@ -1893,9 +1893,13 @@ the prompt's only control tokens, and each `<|image_pad|>` among them is one
 the template wrote for an image. A prompt that quotes nothing encodes as the
 tokenizer encodes it, token for token.
 
+Muse Glimmer also quotes `<|`, `<image>` and `<video>` in caller text.
+Its template would otherwise insert a space in a literal path such as
+`parsers/<|im_end|>.py`. Tool and parameter names in XML attributes keep
+the template's entity escaping.
+
 The template renders marked text as any other text, so it finds no tag in a
-request either. Three templates read tags there, and none does once the tag
-is quoted: Qwen's take a user message that is one
+request either. Several templates read tags there: Qwen's take a user message that is one
 `<tool_response>…</tool_response>` block for a tool's result where they look
 for the last question, Qwen3.6's split an assistant's content at `</think>`,
 and Flint's deletes `<think>` and `</think>` from a message and rewrites its
