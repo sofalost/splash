@@ -111,9 +111,17 @@ uint32_t lawSplits(const MatrixLaw &law, uint64_t bytes, uint32_t k, uint64_t by
 
 // The matrix tile's split of a unit of `bits16` sixteenths of a bit per
 // weight (MatrixLaw); a unit of no known bits as the most a format stores.
-uint32_t matrixSplits(const MatrixLaw &law, uint32_t n, uint32_t k, uint32_t bits16, uint64_t bytesPerSecond) {
-  return lawSplits(law, n / GGUF_COLUMN_COLUMNS * matrixBytesInFlight(bits16 ? bits16 : kMostWeightBits16), k,
-                   bytesPerSecond);
+uint32_t matrixSplits(const MatrixLaw &law, uint32_t n, uint32_t k, uint32_t bits16, uint64_t bytesPerSecond,
+                      LinearEpilogue epilogue = LinearEpilogue::None, uint32_t cores = 0) {
+  uint32_t splits = lawSplits(law, n / GGUF_COLUMN_COLUMNS * matrixBytesInFlight(bits16 ? bits16 : kMostWeightBits16),
+                              k, bytesPerSecond);
+  // Plain deep-K projections with fewer than 8 column tiles per core (e.g.
+  // 208 tiles on a 40-core GPU = 5.2 tiles/core) split K in two to eliminate
+  // the last-wave tail while keeping partials tiny relative to K.
+  if (epilogue == LinearEpilogue::None && splits == 1 && cores && (n / GGUF_COLUMN_COLUMNS) < 8u * cores &&
+      k >= 8192 && (k / 32) % 2 == 0 && k / 2 >= law.partitionInputs)
+    splits = 2;
+  return splits;
 }
 
 // The waves of a dispatch of `groups` threadgroups of a staged tile on
@@ -279,7 +287,8 @@ LinearConfig bf16Projection(const KernelCalibration &calibration, StepKind step,
   // tile runs bf16 activations alone, unmeasured against them.
   if (p.matrixSplits && k / 32 >= GGUF_COLUMN_SPLITS && !unit.decodeInt8Takes)
     return {.tile = LinearTile::GgufMatrix,
-            .splits = matrixSplits(*p.matrixSplits, n, k, unit.weightBits16, calibration.memoryBytesPerSecond)};
+            .splits = matrixSplits(*p.matrixSplits, n, k, unit.weightBits16, calibration.memoryBytesPerSecond,
+                                   w.epilogue, cores)};
   return stagedProjection(calibration, step, w, unit, pairTensors);
 }
 
@@ -432,8 +441,8 @@ std::vector<LinearConfig> decodeConfigurations(const KernelCalibration &calibrat
   if (configurations.front().tile == LinearTile::GgufColumn)
     configurations.front().splits = columnSplits(p.columnSplits, n, k, kLeastWeightBits16, cores);
   if (configurations.front().tile == LinearTile::GgufMatrix) {
-    configurations.front().splits =
-        matrixSplits(*p.matrixSplits, n, k, kLeastWeightBits16, calibration.memoryBytesPerSecond);
+    configurations.front().splits = matrixSplits(*p.matrixSplits, n, k, kLeastWeightBits16,
+                                                 calibration.memoryBytesPerSecond, w.epilogue, cores);
     return configurations;
   }
   if (registers(p.decodeRegister, FormatClass::FourBitsOrMore, tableTiles(w.rows), n / GGUF_TILE_COLUMNS, cores))
