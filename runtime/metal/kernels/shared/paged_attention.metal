@@ -100,10 +100,10 @@ inline void splash_attention_reduce_phase(
     threadgroup float row_max[M];                                                                             \
     threadgroup float row_sum[M];                                                                             \
     threadgroup float previous_scale[M];                                                                      \
-    threadgroup atomic_uint rescale;                                                                          \
+    threadgroup atomic_uint rescale[2];                                                                       \
     splash_attention_split_phase<Heads, Group, HeadDim, Window, CacheElement, Int8Queries>(                   \
         queries, partials, statistics, page_table0, page_table1, page_table2, page_table3, page_table4, page_table5, page_table6, page_table7, tree, layout,     \
-        params, scores, probabilities, row_max, row_sum, previous_scale, &rescale, group, thread_index);      \
+        params, scores, probabilities, row_max, row_sum, previous_scale, rescale, group, thread_index);       \
   }
 
 PAGED_ATTENTION_SPLIT(attention_q8_split, 4, 6, 256, 0, int8_t, false)
