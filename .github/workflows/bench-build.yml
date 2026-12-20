@@ -1,0 +1,23 @@
+name: Bench build
+on:
+  workflow_dispatch:
+  push:
+    branches: [perfdeco]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/metal-toolchain
+      - name: Build engine
+        run: make -j"$(sysctl -n hw.ncpu)" all
+      - name: Package overlay
+        run: tar czf splash-overlay.tar.gz build/splash build/splash.metallib build/host-step.metallib server install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: splash-overlay
+          path: splash-overlay.tar.gz
+          retention-days: 3
