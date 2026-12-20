@@ -162,8 +162,10 @@ inline void trellis_strip_sums(device const bfloat *x, device const bfloat *low,
   Acc s0 = TRELLIS_ACC, s1 = TRELLIS_ACC, s2 = TRELLIS_ACC, s3 = TRELLIS_ACC;
 #undef TRELLIS_ACC
 #define TRELLIS_LAST_ACC last_op.template get_destination_cooperative_tensor<decltype(last_rows(rows, 0)), Right, float>()
-  conditional_t<Last != 0, decltype(TRELLIS_LAST_ACC), bool> last;
-  if constexpr (Last) last = TRELLIS_LAST_ACC;
+  auto last = [&]() __attribute__((always_inline)) {
+    if constexpr (Last) { return TRELLIS_LAST_ACC; }
+    else { return false; }
+  }();
 #undef TRELLIS_LAST_ACC
   const auto each = [&](auto fn) __attribute__((always_inline)) {
     if constexpr (Fragments > 0) fn(ushort(0), s0);
